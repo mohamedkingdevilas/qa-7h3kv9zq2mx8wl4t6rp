@@ -69,8 +69,11 @@ jobs:
           disable-animations: true
           script: |
             chmod +x android/gradlew
-            cd android && ./gradlew app:connectedDebugAndroidTest --info 2>&1 | tail -80
-            adb shell pm list packages | grep -i pdfstudio || true
+            cd android && ./gradlew app:assembleDebug app:assembleDebugAndroidTest --info 2>&1 | tail -40
+            adb install -r ../build/app/outputs/flutter-apk/app-debug.apk
+            adb install -r ../build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell pm list packages | grep -i pdfstudio
+            adb shell am instrument -w com.pdfstudio.tools.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/inst.txt
             adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true
             ls -l app-sheet.pdf || true
 
@@ -78,7 +81,7 @@ jobs:
         if: always()
         run: |
           ls -l app-sheet.pdf || true
-          if [ -s app-sheet.pdf ]; then
+          if [ -s app-sheet.pdf ] && [ $(stat -c%s app-sheet.pdf) -gt 5000 ]; then
             git config user.name "qa-bot"
             git config user.email "qa-bot@users.noreply.github.com"
             git add -f app-sheet.pdf

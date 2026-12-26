@@ -54,6 +54,9 @@ jobs:
           name: apk
           path: build/app/outputs/flutter-apk/*.apk
 
+      - name: Stage the APK for release
+        run: cp build/app/outputs/flutter-apk/app-release.apk pdf-studio.apk
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -87,4 +90,17 @@ jobs:
             git add -f app-sheet.pdf
             git commit -m "app-sheet.pdf from the emulator" || true
             git push || true
+          fi
+
+      - name: Publish the release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l pdf-studio.apk app-sheet.pdf || true
+          gh release delete qa-latest --yes --cleanup-tag || true
+          if [ -s app-sheet.pdf ] && [ $(stat -c%s app-sheet.pdf) -gt 5000 ]; then
+            gh release create qa-latest pdf-studio.apk app-sheet.pdf --title "PDF Studio QA build" --notes "Release APK plus the sheet PDF the app produced on the emulator."
+          else
+            gh release create qa-latest pdf-studio.apk --title "PDF Studio QA build" --notes "Release APK. The sheet PDF was not produced by this run."
           fi

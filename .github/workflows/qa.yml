@@ -37,6 +37,11 @@ jobs:
       - name: Packages
         run: flutter pub get
 
+      - name: Give Gradle room on the runner
+        run: |
+          sed -i 's/-Xmx700m/-Xmx3g/; s/-XX:MaxMetaspaceSize=320m/-XX:MaxMetaspaceSize=1g/; s/-XX:ReservedCodeCacheSize=128m/-XX:ReservedCodeCacheSize=256m/; s/^org.gradle.workers.max=1/org.gradle.workers.max=4/; s/^kotlin.compiler.execution.strategy=in-process/kotlin.compiler.execution.strategy=daemon/' android/gradle.properties
+          cat android/gradle.properties
+
       - name: Build the release APK
         run: flutter build apk --release --target-platform android-arm64
 

@@ -73,8 +73,8 @@ jobs:
           script: |
             chmod +x android/gradlew
             cd android && ./gradlew app:assembleDebug app:assembleDebugAndroidTest --info 2>&1 | tail -40
-            adb install -r ../build/app/outputs/flutter-apk/app-debug.apk
-            adb install -r ../build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb install -r $(find . -name app-debug.apk | head -1)
+            adb install -r $(find . -name '*androidTest*.apk' | head -1)
             adb shell pm list packages | grep -i pdfstudio
             adb shell am instrument -w com.pdfstudio.tools.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/inst.txt
             adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true

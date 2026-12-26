@@ -15,7 +15,7 @@ jobs:
       - name: Fetch the source from Drive
         run: |
           set -e
-          URL="https://drive.google.com/uc?export=download&id=1MdBLXlijUtEJVtwNt7xEw9w7MjJvpquW"
+          URL="https://drive.google.com/uc?export=download&id=1FEiIqWl14l2NAUcrIO5c7YORjqTjvSB0"
           curl -L --fail -o src.zip "$URL"
           ls -l src.zip
           file src.zip

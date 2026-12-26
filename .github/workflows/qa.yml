@@ -15,10 +15,8 @@ jobs:
       - name: Fetch the source from Drive
         run: |
           set -e
-          URL="https://drive.google.com/uc?export=download&id=1FEiIqWl14l2NAUcrIO5c7YORjqTjvSB0"
-          curl -L --fail -o src.zip "$URL"
+          curl -L --fail -o src.zip "https://drive.google.com/uc?export=download&id=1vnbGvHUsWunfeCab7l7yQ7So5NUThP_d"
           ls -l src.zip
-          file src.zip
           unzip -q src.zip -d .
           ls
 
@@ -34,6 +32,15 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache Gradle and pub
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: qa-${{ hashFiles('pubspec.lock') }}-${{ hashFiles('android/**/*.kts') }}
+
       - name: Packages
         run: flutter pub get
 
@@ -45,16 +52,7 @@ jobs:
       - name: Build the release APK
         run: flutter build apk --release --target-platform android-arm64
 
-      - name: Build the debug APK for the emulator
-        run: flutter build apk --debug
-
-      - name: Keep the APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk
-          path: build/app/outputs/flutter-apk/*.apk
-
-      - name: Stage the APK for release
+      - name: Stage the APK
         run: cp build/app/outputs/flutter-apk/app-release.apk pdf-studio.apk
 
       - name: Enable KVM
@@ -63,26 +61,34 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Convert the sheet on an emulator
+      - name: Drive the editor on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            chmod +x android/gradlew
-            cd android && ./gradlew app:assembleDebug app:assembleDebugAndroidTest --info 2>&1 | tail -40
-            adb install -r $(find . -name app-debug.apk | head -1)
-            adb install -r $(find . -name '*androidTest*.apk' | head -1)
-            adb shell pm list packages | grep -i pdfstudio
-            adb shell am instrument -w com.pdfstudio.tools.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/inst.txt
-            adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true
-            ls -l app-sheet.pdf || true
+          script: echo 'IyEvdXNyL2Jpbi9lbnYgYmFzaAojIFJ1bnMgb24gdGhlIGVtdWxhdG9yOiBkcml2ZXMgdGhlIHJlYWwgZWRpdG9yIHRocm91Z2ggdGhlIG93bmVyJ3Mgc2VxdWVuY2UsCiMga2VlcHMgZXZlcnkgZGlhZ25vc3RpYyB0aGUgcnVuIHByb2R1Y2VzLCBhbmQgZmFpbHMgbG91ZGx5LgpzZXQgLWUgLXgKUEtHPWNvbS5wZGZzdHVkaW8udG9vbHMKRElSPS9zZGNhcmQvQW5kcm9pZC9kYXRhLyRQS0cvZmlsZXMKCm1rZGlyIC1wIHNob3RzCmFkYiBzaGVsbCBta2RpciAtcCAiJERJUiIgfHwgdHJ1ZQphZGIgcHVzaCBzaGVldC10ZXN0Lnhsc3ggIiRESVIvc2hlZXQtdGVzdC54bHN4IgphZGIgc2hlbGwgbHMgLWxhICIkRElSIgoKYWRiIGxvZ2NhdCAtYyB8fCB0cnVlCmFkYiBzaGVsbCBkdW1wc3lzIGdmeGluZm8gJFBLRyByZXNldCB8fCB0cnVlCgpmbHV0dGVyIGRyaXZlIFwKICAtLWRyaXZlcj10ZXN0X2RyaXZlci9pbnRlZ3JhdGlvbl9kcml2ZXIuZGFydCBcCiAgLS10YXJnZXQ9aW50ZWdyYXRpb25fdGVzdC9zaGVldF9mbG93X3Rlc3QuZGFydCBcCiAgLWQgZW11bGF0b3ItNTU1NCBcCiAgLS1kYXJ0LWRlZmluZT1TSEVFVD0kRElSL3NoZWV0LXRlc3QueGxzeAoKYWRiIHNoZWxsIGR1bXBzeXMgZ2Z4aW5mbyAkUEtHIGZyYW1lc3RhdHMgPiBnZngudHh0IHx8IHRydWUKYWRiIGxvZ2NhdCAtZCAtcyBmbHV0dGVyIFRlc3RSdW5uZXIgQW5kcm9pZFJ1bnRpbWUgPiBsb2djYXQudHh0IHx8IHRydWUKYWRiIHNoZWxsIGxzIC1sYSAiJERJUiIKY3AgLXIgL3RtcC9zaG90cy8uIHNob3RzLyAyPi9kZXYvbnVsbCB8fCB0cnVlCmxzIC1sIHNob3RzIHwgaGVhZCAtMzAKCmFkYiBwdWxsICIkRElSL2VkaXRlZC1zaGVldC5wZGYiIGFwcC1zaGVldC5wZGYKYWRiIHB1bGwgIiRESVIvZmluYWwtc2hlZXQueGxzeCIgZWRpdGVkLXNoZWV0Lnhsc3gKYWRiIHB1bGwgIiRESVIvcWEtbG9nLnR4dCIgcWEtbG9nLnR4dApscyAtbCBhcHAtc2hlZXQucGRmIGVkaXRlZC1zaGVldC54bHN4IHFhLWxvZy50eHQKaGVhZCAtNDAgcWEtbG9nLnR4dAo=' | base64 -d > qa-run.sh && bash -e -x qa-run.sh
+
+      - name: Keep everything this run produced
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-output
+          path: |
+            shots/
+            app-sheet.pdf
+            edited-sheet.xlsx
+            qa-log.txt
+            gfx.txt
+            logcat.txt
+            pdf-studio.apk
+          if-no-files-found: warn
 
       - name: Publish the PDF
         if: always()
         run: |
+          set -e
           ls -l app-sheet.pdf || true
           if [ -s app-sheet.pdf ] && [ $(stat -c%s app-sheet.pdf) -gt 5000 ]; then
             git config user.name "qa-bot"
@@ -97,10 +103,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l pdf-studio.apk app-sheet.pdf || true
           gh release delete qa-latest --yes --cleanup-tag || true
-          if [ -s app-sheet.pdf ] && [ $(stat -c%s app-sheet.pdf) -gt 5000 ]; then
-            gh release create qa-latest pdf-studio.apk app-sheet.pdf --title "PDF Studio QA build" --notes "Release APK plus the sheet PDF the app produced on the emulator."
-          else
-            gh release create qa-latest pdf-studio.apk --title "PDF Studio QA build" --notes "Release APK. The sheet PDF was not produced by this run."
-          fi
+          gh release create qa-latest pdf-studio.apk --title "PDF Studio QA build" --notes "Release APK from this run. The sheet PDF and the screenshots are in the qa-output artifact."

@@ -68,12 +68,10 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            cd android
-            ./gradlew app:connectedDebugAndroidTest --info 2>&1 | tail -60
-            cd ..
+            chmod +x android/gradlew
+            cd android && ./gradlew app:connectedDebugAndroidTest --info 2>&1 | tail -80
             adb shell pm list packages | grep -i pdfstudio || true
-            adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || \
-              adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true
+            adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true
             ls -l app-sheet.pdf || true
 
       - name: Publish the PDF

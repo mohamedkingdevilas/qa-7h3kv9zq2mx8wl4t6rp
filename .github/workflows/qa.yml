@@ -1,7 +1,84 @@
 name: probe
+
 on: workflow_dispatch
+
+permissions:
+  contents: write
+
 jobs:
-  probe:
+  qa:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - run: echo hello
+      - uses: actions/checkout@v4
+
+      - name: Fetch the source from Drive
+        run: |
+          set -e
+          URL="https://drive.google.com/uc?export=download&id=1MdBLXlijUtEJVtwNt7xEw9w7MjJvpquW"
+          curl -L --fail -o src.zip "$URL"
+          ls -l src.zip
+          file src.zip
+          unzip -q src.zip -d .
+          ls
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: Build the release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Build the debug APK for the emulator
+        run: flutter build apk --debug
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/*.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Convert the sheet on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            cd android
+            ./gradlew app:connectedDebugAndroidTest --info 2>&1 | tail -60
+            cd ..
+            adb shell pm list packages | grep -i pdfstudio || true
+            adb pull /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf app-sheet.pdf || \
+              adb exec-out run-as com.pdfstudio.tools cat /sdcard/Android/data/com.pdfstudio.tools/files/app-sheet.pdf > app-sheet.pdf || true
+            ls -l app-sheet.pdf || true
+
+      - name: Publish the PDF
+        if: always()
+        run: |
+          ls -l app-sheet.pdf || true
+          if [ -s app-sheet.pdf ]; then
+            git config user.name "qa-bot"
+            git config user.email "qa-bot@users.noreply.github.com"
+            git add -f app-sheet.pdf
+            git commit -m "app-sheet.pdf from the emulator" || true
+            git push || true
+          fi
